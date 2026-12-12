@@ -43,4 +43,8 @@ public class Student {
     public void evidentirajSobu(Soba soba){
         this.trenutnaSoba = soba;
     }
+
+    public Long getId() {
+        return id;
+    }
 }
