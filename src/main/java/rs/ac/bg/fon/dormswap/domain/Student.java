@@ -22,6 +22,9 @@ public class Student {
     @Column(nullable = false, unique = true)
     private String email;
 
+    @Column(name="lozinka_hash", length = 255)
+    private String lozinkaHash;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "trenutna_soba_id")
     private Soba trenutnaSoba;
@@ -44,7 +47,31 @@ public class Student {
         this.trenutnaSoba = soba;
     }
 
+    public void postaviHashLozinke(String lozinkaHash){
+        this.lozinkaHash = lozinkaHash;
+    }
+
     public Long getId() {
         return id;
+    }
+
+    public String getIme() {
+        return ime;
+    }
+
+    public String getPrezime() {
+        return prezime;
+    }
+
+    public String getBrojIndeksa() {
+        return brojIndeksa;
+    }
+
+    public String getEmail() {
+        return email;
+    }
+
+    public String getLozinkaHash() {
+        return lozinkaHash;
     }
 }

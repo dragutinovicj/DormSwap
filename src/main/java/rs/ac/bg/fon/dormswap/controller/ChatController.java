@@ -1,5 +1,6 @@
 package rs.ac.bg.fon.dormswap.controller;
 
+import jakarta.persistence.EntityNotFoundException;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Slice;
 import org.springframework.data.web.PageableDefault;
@@ -9,16 +10,17 @@ import org.springframework.web.server.ResponseStatusException;
 import rs.ac.bg.fon.dormswap.domain.Student;
 import rs.ac.bg.fon.dormswap.dto.PorukaRequest;
 import rs.ac.bg.fon.dormswap.dto.PorukaResponse;
+import org.springframework.data.domain.Pageable;
 import rs.ac.bg.fon.dormswap.mapper.PorukaMapper;
 import rs.ac.bg.fon.dormswap.repository.StudentRepository;
 import rs.ac.bg.fon.dormswap.service.ChatService;
-import rs.ac.bg.fon.dormswap.service.impl.ChatServiceImpl;
+import rs.ac.bg.fon.dormswap.service.ChatServiceImpl;
 
 import java.security.Principal;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/v1/chatovi/{chatId}/poruke")
+@RequestMapping("/api/v1")
 public class ChatController {
 
     private ChatService chatService;
@@ -31,7 +33,7 @@ public class ChatController {
         this.studentRepository = studentRepository;
     }
 
-    @GetMapping
+    @GetMapping("/chatovi/{chatId}/poruke")
     public StranicaPorukaResponse ucitajPoruke(
             @PathVariable Long chatId,
             @PageableDefault(size = 20) Pageable pageable,
@@ -46,7 +48,7 @@ public class ChatController {
 
     }
 
-    @PostMapping
+    @PostMapping("/chatovi/{chatId}/poruke")
     @ResponseStatus(HttpStatus.CREATED)
     public PorukaResponse posaljiPoruku(
             @PathVariable Long chatId,
@@ -57,6 +59,21 @@ public class ChatController {
 
         return porukaMapper.toResponse(
                 chatService.posaljiPoruku(chatId, studentId, zahtev.tekst()));
+    }
+
+    @PostMapping("/ponude/{ponudaId}/chat")
+    public OtvorenChatResponse otvoriChat(
+            @PathVariable Long ponudaId,
+            Principal principal
+    ){
+        Long studentId = pronadjiPrijavljenogStudenta(principal);
+
+        try{
+            Long chatId = chatService.otvoriChat(ponudaId, studentId);
+            return new OtvorenChatResponse(chatId);
+        }catch (EntityNotFoundException e){
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Ponuda ne posotji", e);
+        }
     }
 
     @ExceptionHandler(ChatServiceImpl.ClanstvoPotrebnoException.class)
@@ -81,4 +98,8 @@ public class ChatController {
             boolean imaStarijih
     ) {
     }
+
+    public record OtvorenChatResponse(Long chatId) {
+    }
+
 }

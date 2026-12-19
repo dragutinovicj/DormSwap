@@ -40,6 +40,26 @@ public class Soba {
     protected Soba() {
     }
 
+    public Long getId() {
+        return id;
+    }
+
+    public Dom getDom() {
+        return dom;
+    }
+
+    public int getBrojKreveta() {
+        return brojKreveta;
+    }
+
+    public String getBrojSobe() {
+        return brojSobe;
+    }
+
+    public String getOpis() {
+        return opis;
+    }
+
     public Soba(Dom dom, String brojSobe, int brojKreveta, String opis) {
         this.dom = dom;
         this.brojSobe = brojSobe;

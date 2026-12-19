@@ -9,4 +9,6 @@ public interface ChatService {
     Slice<Poruka> ucitajPoruke(Long chatId, Long studentId, Pageable pageable);
 
     Poruka posaljiPoruku(Long chatId, Long studentId, String tekst);
+
+    Long otvoriChat(Long ponudaId, Long studentId);
 }

@@ -6,6 +6,7 @@ import jakarta.persistence.*;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 @Entity
 @Table(name= "ponuda_razmene")
@@ -39,5 +40,39 @@ public class PonudaRazmene {
             ucesce.poveziSaPonudom(this);
             this.ucesca.add(ucesce);
         }
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public StatusPonude getStatus() {
+        return status;
+    }
+
+    public List<UcesceUPonudi> getUcesca() {
+        return ucesca;
+    }
+
+    public void potvrdiAkoSuSviPrihvatili() {
+        boolean sviSuPrihvatili = ucesca.stream()
+                .allMatch(ucesce ->
+                        ucesce.getOdgovor() == OdgovorNaPonudu.PRIHVACENO);
+
+        if (sviSuPrihvatili) {
+            status = StatusPonude.POTVRDJENA;
+        }
+    }
+
+    public void odbij() {
+        status = StatusPonude.ODBIJENA;
+    }
+
+    public void realizuj() {
+        if (status != StatusPonude.POTVRDJENA) {
+            throw new IllegalStateException("Samo potvrđena ponuda može da se realizuje.");
+        }
+
+        status = StatusPonude.REALIZOVANA;
     }
 }

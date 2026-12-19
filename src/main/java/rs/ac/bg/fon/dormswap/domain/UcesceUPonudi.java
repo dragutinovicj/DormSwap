@@ -57,4 +57,33 @@ public class UcesceUPonudi {
         this.ponuda = ponuda;
     }
 
+    public Soba getOdredisnaSoba() {
+        return odredisnaSoba;
+    }
+
+    public Soba getPolaznaSoba() {
+        return polaznaSoba;
+    }
+
+    public ZahtevZaZamenu getZahtev() {
+        return zahtev;
+    }
+
+    public OdgovorNaPonudu getOdgovor() {
+        return odgovor;
+    }
+
+    public Long getPotvrdjenaDoplata() {
+        return potvrdjenaDoplata;
+    }
+
+    public void prihvati(long iznosDoplate) {
+        this.odgovor = OdgovorNaPonudu.PRIHVACENO;
+        this.potvrdjenaDoplata = iznosDoplate;
+    }
+
+    public void odbij() {
+        this.odgovor = OdgovorNaPonudu.ODBIJENO;
+        this.potvrdjenaDoplata = null;
+    }
 }

@@ -39,12 +39,33 @@ public class ZahtevZaZamenu {
         this.spremanDaDoplati = spremanDaDoplati;
     }
 
+    public Student getStudent() {
+        return student;
+    }
+
+    public Dom getZeljeniDom() {
+        return zeljeniDom;
+    }
+
+    public int getZeljeniBrojKreveta() {
+        return zeljeniBrojKreveta;
+    }
+
+    public boolean isSpremanDaDoplati() {
+        return spremanDaDoplati;
+    }
+
+    public StatusZahteva getStatus() {
+        return status;
+    }
+
+    public void zatvori() {
+        this.status = StatusZahteva.ZATVOREN;
+    }
+
     public Long getId() {
         return id;
     }
 
-    public enum StatusZahteva {
-        AKTIVAN,
-        ZATVOREN
-    }
+
 }

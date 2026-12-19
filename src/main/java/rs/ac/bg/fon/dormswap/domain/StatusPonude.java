@@ -4,5 +4,6 @@ public enum StatusPonude {
     NA_CEKANJU,
     POTVRDJENA,
     ODBIJENA,
+    OTKAZANA,
     REALIZOVANA
 }

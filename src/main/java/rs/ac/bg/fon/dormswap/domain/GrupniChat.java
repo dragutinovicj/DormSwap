@@ -36,6 +36,10 @@ public class GrupniChat {
     protected GrupniChat() {
     }
 
+    public Long getId() {
+        return id;
+    }
+
     public GrupniChat(String naziv, PonudaRazmene ponuda, Set<Student> clanovi) {
         if (clanovi.size() < 2) {
             throw new IllegalArgumentException(
