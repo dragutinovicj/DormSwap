@@ -35,4 +35,6 @@ public interface StudentRepository extends JpaRepository<Student, Long> {
        """)
     List<Student> zakljucajUcesnikePonude(@Param("ponudaId") Long ponudaId);
 
+    boolean existsByTrenutnaSoba_IdAndIdNot(Long sobaId, Long studentId);
+
 }

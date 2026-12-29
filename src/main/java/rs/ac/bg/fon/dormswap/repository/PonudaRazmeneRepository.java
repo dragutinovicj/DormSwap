@@ -7,10 +7,6 @@ import rs.ac.bg.fon.dormswap.domain.PonudaRazmene;
 import rs.ac.bg.fon.dormswap.domain.Soba;
 import rs.ac.bg.fon.dormswap.domain.StatusPonude;
 import java.util.Collection;
-import java.util.Optional;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
-import rs.ac.bg.fon.dormswap.domain.StatusPonude;
 import java.util.List;
 import java.util.Optional;
 
@@ -34,7 +30,9 @@ public interface PonudaRazmeneRepository extends JpaRepository<PonudaRazmene, Lo
             "ucesca.zahtev",
             "ucesca.zahtev.student",
             "ucesca.polaznaSoba",
-            "ucesca.odredisnaSoba"
+            "ucesca.polaznaSoba.dom",
+            "ucesca.odredisnaSoba",
+            "ucesca.odredisnaSoba.dom"
     })
     @Query("""
        select p
@@ -48,16 +46,15 @@ public interface PonudaRazmeneRepository extends JpaRepository<PonudaRazmene, Lo
        """)
     List<PonudaRazmene> findZaStudenta(@Param("studentId") Long studentId);
 
-    @Modifying
+    @Modifying(flushAutomatically = true)
     @Query("""
        update PonudaRazmene p
        set p.status = :noviStatus
        where p.status in :otvoreniStatusi
-         and exists (
-             select u.id
+         and p.id in (
+             select u.ponuda.id
              from UcesceUPonudi u
-             where u.ponuda = p
-               and u.zahtev.id = :zahtevId
+             where u.zahtev.id = :zahtevId
          )
        """)
     int otkaziPonudeZaZahtev(
@@ -72,11 +69,10 @@ public interface PonudaRazmeneRepository extends JpaRepository<PonudaRazmene, Lo
        set p.status = :noviStatus
        where p.id <> :realizovanaPonudaId
          and p.status in :otvoreniStatusi
-         and exists (
-             select u.id
+         and p.id in (
+             select u.ponuda.id
              from UcesceUPonudi u
-             where u.ponuda = p
-               and u.zahtev.student.id in :studentIds
+             where u.zahtev.student.id in :studentIds
          )
        """)
     int otkaziDrugePonudeUcesnika(

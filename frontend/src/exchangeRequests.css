@@ -1,0 +1,56 @@
+.exchange-grid { grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr); }
+.exchange-empty { color: var(--muted); margin-bottom: 12px; }
+.exchange-empty:last-child { margin-bottom: 0; }
+
+.room-form .exchange-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 30px;
+}
+.room-form .exchange-checkbox input {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+  accent-color: #a7baff;
+}
+.exchange-load-error { margin-bottom: 16px; }
+.exchange-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.exchange-request {
+  padding: 15px;
+  background: #10192d;
+  border: 1px solid #344364;
+  border-radius: 9px;
+}
+.exchange-request-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.exchange-request-top h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 17px;
+  line-height: 1.4;
+  margin: 0;
+}
+.exchange-request-top svg { color: #a7baff; flex-shrink: 0; }
+.exchange-status {
+  font-size: 12px;
+  font-weight: 750;
+  white-space: nowrap;
+  padding: 3px 8px;
+  border: 1px solid #43506d;
+  border-radius: 6px;
+  color: #bac5de;
+}
+.exchange-status.active { color: #b4f1dc; background: #15312d; border-color: #387064; }
+.exchange-details { margin: 13px 0 0; display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.exchange-details dt { color: var(--muted); font-size: 13px; }
+.exchange-details dd { margin: 2px 0 0; font-weight: 750; font-size: 14px; }
+.exchange-withdraw { margin-top: 12px; }
+.exchange-confirm { margin-top: 12px; border-top: 1px solid #344364; padding-top: 12px; }
+.exchange-confirm p { color: var(--muted); font-size: 14px; margin-bottom: 8px; }
+.exchange-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+@media (max-width: 700px) {
+  .exchange-grid { grid-template-columns: minmax(0, 1fr); }
+}

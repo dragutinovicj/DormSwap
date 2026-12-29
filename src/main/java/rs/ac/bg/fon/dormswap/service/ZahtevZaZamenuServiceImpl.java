@@ -87,7 +87,7 @@ public class ZahtevZaZamenuServiceImpl implements ZahtevZaZamenuService {
     @Override
     @Transactional
     public void povuciZahtev(String email, Long zahtevId) {
-        Long studentId = studentRepository.findByEmail(email)
+        Long studentId = studentRepository.findByEmailForUpdate(email)
                 .map(Student::getId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.FORBIDDEN, "Nalog nije povezan sa studentom."));

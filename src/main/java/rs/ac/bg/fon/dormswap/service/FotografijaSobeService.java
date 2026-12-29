@@ -13,6 +13,8 @@ import java.time.Instant;
 import java.util.List;
 
 import rs.ac.bg.fon.dormswap.dto.FotografijaPrikazResponse;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -35,7 +37,8 @@ public class FotografijaSobeService {
     private final Cloudinary cloudinary;
 
     private static final long MAKSIMALNO_BAJTOVA = 2 * 1024 * 1024;
-    private static final long MAKSIMALNO_PIKSELA = 12_000_000;
+    private static final long MAKSIMALNO_PIKSELA = 50_000_000;
+    private static final int MAKSIMALNA_STRANICA = 2400;
 
     private final StudentRepository studentRepository;
     private final FotografijaSobeRepository fotografijaRepository;
@@ -52,40 +55,86 @@ public class FotografijaSobeService {
     @Transactional
     public Long dodajFotografiju(String email, MultipartFile fajl) {
         Slika slika = ucitajSliku(fajl);
-
-        Student student = studentRepository.findByEmailForUpdate(email)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.FORBIDDEN,
-                        "Nalog nije povezan sa studentom."));
-
-        Soba soba = student.getTrenutnaSoba();
-
-        if (soba == null) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT, "Prvo evidentiraj trenutnu sobu.");
-        }
+        Soba soba = zakljucajStudentaIProcitajSobu(email);
 
         String publicId = "dormswap/" + UUID.randomUUID();
 
         obrisiIzCloudaAkoSeUpisPonisti(publicId);
 
+        Map<?, ?> odgovor;
         try {
-            cloudinary.uploader().upload(slika.sadrzaj(), Map.of(
+            odgovor = cloudinary.uploader().upload(slika.sadrzaj(), Map.of(
                     "public_id", publicId,
                     "resource_type", "image",
                     "type", "authenticated",
+                    "return_error", true,
                     "overwrite", false));
         } catch (IOException | RuntimeException e) {
+            log.warn("Cloudinary otpremanje nije uspelo. Vrsta greške: {}.", e.getClass().getSimpleName());
             throw new ResponseStatusException(
                     HttpStatus.BAD_GATEWAY,
                     "Fotografija trenutno ne može da se pošalje.",
                     e);
+        }
+        if (odgovor == null || odgovor.containsKey("error")) {
+            Object problem = odgovor == null ? null : odgovor.get("error");
+            Object vrednost = problem instanceof Map<?, ?> detalji ? detalji.get("http_code") : null;
+            String status = vrednost instanceof Number broj ? String.valueOf(broj.intValue()) : "nepoznat";
+            log.warn("Cloudinary je odbio otpremanje fotografije. HTTP status: {}.", status);
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Servis za fotografije je odbio otpremanje.");
         }
 
         FotografijaSobe fotografija =
                 new FotografijaSobe(soba, slika.tipSadrzaja(), publicId);
 
         return fotografijaRepository.save(fotografija).getId();
+    }
+
+    @Transactional
+    public void obrisiFotografiju(String email, Long fotografijaId) {
+        Soba soba = zakljucajStudentaIProcitajSobu(email);
+        FotografijaSobe fotografija = fotografijaRepository.findByIdAndSoba_Id(fotografijaId, soba.getId())
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Fotografija nije pronađena u trenutnoj sobi."));
+
+        fotografijaRepository.delete(fotografija);
+        fotografijaRepository.flush();
+        if (fotografija.getCloudPublicId() != null) {
+            obrisiSaCloudinaryja(fotografija.getCloudPublicId());
+        }
+    }
+
+    private Soba zakljucajStudentaIProcitajSobu(String email) {
+        Student student = studentRepository.findByEmailForUpdate(email)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.FORBIDDEN, "Nalog nije povezan sa studentom."));
+        Soba soba = student.getTrenutnaSoba();
+        if (soba == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "Prvo evidentiraj trenutnu sobu.");
+        }
+        return soba;
+    }
+
+    private void obrisiSaCloudinaryja(String publicId) {
+        Map<?, ?> odgovor;
+        try {
+            odgovor = cloudinary.uploader().destroy(publicId, Map.of(
+                    "resource_type", "image",
+                    "type", "authenticated",
+                    "invalidate", true,
+                    "return_error", true,
+                    "timeout", 15));
+        } catch (IOException | RuntimeException greska) {
+            log.warn("Cloudinary brisanje nije uspelo. Vrsta greške: {}.",
+                    greska.getClass().getSimpleName());
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "Fotografija trenutno ne može da se obriše.", greska);
+        }
+        Object rezultat = odgovor == null ? null : odgovor.get("result");
+        if (!"ok".equals(rezultat) && !"not found".equals(rezultat)) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Servis za fotografije je odbio brisanje.");
+        }
     }
 
     private Slika ucitajSliku(MultipartFile fajl) {
@@ -126,34 +175,20 @@ public class FotografijaSobeService {
 
                 citac.setInput(slikaUlaz, true, true);
 
-                long brojPiksela =
-                        (long) citac.getWidth(0) * citac.getHeight(0);
+                int sirina = citac.getWidth(0);
+                int visina = citac.getHeight(0);
+                long brojPiksela = (long) sirina * visina;
 
                 if (brojPiksela > MAKSIMALNO_PIKSELA) {
                     throw new ResponseStatusException(
-                            HttpStatus.PAYLOAD_TOO_LARGE,
-                            "Fotografija može imati najviše 12 megapiksela.");
+                            HttpStatus.UNPROCESSABLE_ENTITY,
+                            "Fotografija može imati najviše 50 megapiksela.");
                 }
 
-                var izlaz = new ByteArrayOutputStream();
-                boolean upisana = ImageIO.write(
-                        citac.read(0), jpeg ? "jpeg" : "png", izlaz);
-
-                if (!upisana) {
-                    throw new ResponseStatusException(
-                            HttpStatus.INTERNAL_SERVER_ERROR,
-                            "Fotografija ne može da se obradi.");
-                }
-
-                if (izlaz.size() > MAKSIMALNO_BAJTOVA) {
-                    throw new ResponseStatusException(
-                            HttpStatus.PAYLOAD_TOO_LARGE,
-                            "Obrađena fotografija prelazi 2 MB.");
-                }
-
-                return new Slika(
-                        jpeg ? "image/jpeg" : "image/png",
-                        izlaz.toByteArray());
+                int korak = Math.ceilDiv(Math.max(sirina, visina), MAKSIMALNA_STRANICA);
+                var parametri = citac.getDefaultReadParam();
+                parametri.setSourceSubsampling(korak, korak, 0, 0);
+                return kodirajSliku(citac.read(0, parametri), jpeg);
             } finally {
                 citac.dispose();
             }
@@ -162,6 +197,34 @@ public class FotografijaSobeService {
                     HttpStatus.BAD_REQUEST,
                     "Fotografija ne može da se učita.",
                     e);
+        }
+    }
+
+    private Slika kodirajSliku(BufferedImage slika, boolean jpeg) throws IOException {
+        String format = jpeg ? "jpeg" : "png";
+        while (true) {
+            var izlaz = new ByteArrayOutputStream();
+            if (!ImageIO.write(slika, format, izlaz)) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST, "Fotografija ne može da se obradi.");
+            }
+            if (izlaz.size() <= MAKSIMALNO_BAJTOVA) {
+                return new Slika("image/" + format, izlaz.toByteArray());
+            }
+            int sirina = Math.max(1, slika.getWidth() * 3 / 4);
+            int visina = Math.max(1, slika.getHeight() * 3 / 4);
+            int tip = !jpeg && slika.getColorModel().hasAlpha()
+                    ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB;
+            var manjaSlika = new BufferedImage(sirina, visina, tip);
+            var grafika = manjaSlika.createGraphics();
+            try {
+                grafika.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+                grafika.drawImage(slika, 0, 0, sirina, visina, null);
+            } finally {
+                grafika.dispose();
+                slika.flush();
+            }
+            slika = manjaSlika;
         }
     }
 

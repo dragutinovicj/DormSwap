@@ -1,12 +1,17 @@
 package rs.ac.bg.fon.dormswap.controller;
 
 import jakarta.persistence.EntityNotFoundException;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Slice;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import rs.ac.bg.fon.dormswap.domain.Student;
 import rs.ac.bg.fon.dormswap.dto.PorukaRequest;
 import rs.ac.bg.fon.dormswap.dto.PorukaResponse;
@@ -15,6 +20,7 @@ import rs.ac.bg.fon.dormswap.mapper.PorukaMapper;
 import rs.ac.bg.fon.dormswap.repository.StudentRepository;
 import rs.ac.bg.fon.dormswap.service.ChatService;
 import rs.ac.bg.fon.dormswap.service.ChatServiceImpl;
+import rs.ac.bg.fon.dormswap.service.ChatDogadjajiService;
 
 import java.security.Principal;
 import java.util.List;
@@ -23,14 +29,29 @@ import java.util.List;
 @RequestMapping("/api/v1")
 public class ChatController {
 
-    private ChatService chatService;
-    private StudentRepository studentRepository;
-    private PorukaMapper porukaMapper;
+    private final ChatService chatService;
+    private final StudentRepository studentRepository;
+    private final PorukaMapper porukaMapper;
+    private final ChatDogadjajiService chatDogadjaji;
 
-    public ChatController(ChatService chatService, PorukaMapper porukaMapper, StudentRepository studentRepository) {
+    public ChatController(ChatService chatService, PorukaMapper porukaMapper, StudentRepository studentRepository,
+                          ChatDogadjajiService chatDogadjaji) {
         this.chatService = chatService;
         this.porukaMapper = porukaMapper;
         this.studentRepository = studentRepository;
+        this.chatDogadjaji = chatDogadjaji;
+    }
+
+    @GetMapping(path = "/chatovi/dogadjaji", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public ResponseEntity<SseEmitter> pratiPoruke(Principal principal, HttpServletRequest zahtev) {
+        Long studentId = pronadjiPrijavljenogStudenta(principal);
+        var sesija = zahtev.getSession(false);
+        if (sesija == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .header("X-Accel-Buffering", "no")
+                .body(chatDogadjaji.otvori(studentId, principal.getName(), sesija));
     }
 
     @GetMapping("/chatovi/{chatId}/poruke")

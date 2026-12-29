@@ -7,6 +7,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import rs.ac.bg.fon.dormswap.algorithm.GrafRazmene;
 import rs.ac.bg.fon.dormswap.domain.*;
+import rs.ac.bg.fon.dormswap.dto.FotografijaPrikazResponse;
 import rs.ac.bg.fon.dormswap.dto.OdgovorNaPonuduRequest;
 import rs.ac.bg.fon.dormswap.dto.PonudaRazmeneResponse;
 import rs.ac.bg.fon.dormswap.dto.PonudjenaSobaResponse;
@@ -64,18 +65,26 @@ public class PonudaRazmeneServiceImpl implements PonudaRazmeneService {
         var aktivniZahtevi = zahtevRepository.zakljucajPoStatusu(StatusZahteva.AKTIVAN);
 
         Map<Set<Prelazak>, PonudaRazmene> postojecePonude = new HashMap<>();
+        Set<Set<Prelazak>> odbijeneRotacije = new HashSet<>();
 
         for (PonudaRazmene ponuda: ponudaRepository.findByStatusInOrderByIdAsc(
-                List.of(StatusPonude.NA_CEKANJU, StatusPonude.POTVRDJENA)
+                List.of(StatusPonude.NA_CEKANJU, StatusPonude.POTVRDJENA, StatusPonude.ODBIJENA)
         )){
-            postojecePonude.putIfAbsent(kljucRotacije(ponuda), ponuda);
-
+            Set<Prelazak> kljuc = kljucRotacije(ponuda);
+            if (ponuda.getStatus() == StatusPonude.ODBIJENA) {
+                odbijeneRotacije.add(kljuc);
+            } else {
+                postojecePonude.putIfAbsent(kljuc, ponuda);
+            }
         }
 
         List<PonudaRazmene> rezultat = new ArrayList<>();
 
         for (PonudaRazmene predlog : pripremiPonude(aktivniZahtevi, maksimalanBrojUcesnika)){
             Set<Prelazak> kljuc = kljucRotacije(predlog);
+            if (odbijeneRotacije.contains(kljuc)) {
+                continue;
+            }
             PonudaRazmene ponuda = postojecePonude.get(kljuc);
 
             if(ponuda == null){
@@ -112,9 +121,16 @@ public class PonudaRazmeneServiceImpl implements PonudaRazmeneService {
                         HttpStatus.FORBIDDEN, "Nalog nije povezan sa studentom"
                 ));
 
-        return ponudaRepository.findZaStudenta(studentId).stream()
+        List<PonudaRazmene> ponude = ponudaRepository.findZaStudenta(studentId);
+        Set<Set<Prelazak>> prikazaneRotacije = ponude.stream()
+                .filter(ponuda -> ponuda.getStatus() == StatusPonude.ODBIJENA)
+                .map(this::kljucRotacije)
+                .collect(Collectors.toCollection(HashSet::new));
+
+        return ponude.stream()
                 .sorted(Comparator.comparingInt((PonudaRazmene ponuda) -> ponuda.getUcesca().size())
                         .thenComparing(PonudaRazmene::getId))
+                .filter(ponuda -> !jeOtvorena(ponuda) || prikazaneRotacije.add(kljucRotacije(ponuda)))
                 .map(ponudaRazmeneMapper:: toResponse)
                 .toList();
     }
@@ -128,7 +144,7 @@ public class PonudaRazmeneServiceImpl implements PonudaRazmeneService {
 
         studentRepository.zakljucajUcesnikePonude(ponudaId);
 
-        var zahtevi = zahtevRepository.zakljucajZahtevePonude(ponudaId);
+        zahtevRepository.zakljucajZahtevePonude(ponudaId);
 
         PonudaRazmene ponuda = ponudaRepository.findByIdForUpdate(ponudaId)
                 .orElseThrow(() -> new ResponseStatusException(
@@ -153,19 +169,25 @@ public class PonudaRazmeneServiceImpl implements PonudaRazmeneService {
                 ? OdgovorNaPonudu.PRIHVACENO
                 : OdgovorNaPonudu.ODBIJENO;
 
+        if (jeOtvorena(ponuda) && rasporedSePromenio(ponuda)) {
+            ponuda.otkazi();
+            return ponudaRazmeneMapper.toResponse(ponuda);
+        }
+
+        if (prihvata && ponuda.getStatus() == StatusPonude.POTVRDJENA
+                && ponuda.getUcesca().stream()
+                .allMatch(u -> u.getOdgovor() == OdgovorNaPonudu.PRIHVACENO)) {
+            realizujPotvrdjenuPonudu(ponuda);
+            return ponudaRazmeneMapper.toResponse(ponuda);
+        }
 
         if (ucesce.getOdgovor() == noviOdgovor
                 && Objects.equals(ucesce.getPotvrdjenaDoplata(), iznos)) {
-            if (ponuda.getStatus() == StatusPonude.POTVRDJENA) {
-                realizujPotvrdjenuPonudu(ponuda);
-            }
             return ponudaRazmeneMapper.toResponse(ponuda);
         }
 
         if (ponuda.getStatus() != StatusPonude.NA_CEKANJU
-                || ucesce.getOdgovor() != OdgovorNaPonudu.CEKA_ODGOVOR
-                || zahtevi.stream().anyMatch(
-                z -> z.getStatus() != StatusZahteva.AKTIVAN)) {
+                || ucesce.getOdgovor() != OdgovorNaPonudu.CEKA_ODGOVOR) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT, "Na ovu ponudu više ne možeš da odgovoriš.");
         }
@@ -193,14 +215,13 @@ public class PonudaRazmeneServiceImpl implements PonudaRazmeneService {
     @Override
     @Transactional(readOnly = true)
     public PonudjenaSobaResponse ucitajPonudjenuSobu(Long ponudaId, String email) {
-        Soba soba = ponudaRepository.findIdOdredisnuSobuZaUcesnika(
-                ponudaId,
-                email,
-                List.of(StatusPonude.NA_CEKANJU, StatusPonude.POTVRDJENA)
-        ).orElseThrow(() -> new ResponseStatusException(
-                HttpStatus.NOT_FOUND, "Ponuda nije dostupna."
-        ));
+        return ucitajPonudjenuSobu(ponudaId, email, true);
+    }
 
+    @Override
+    @Transactional(readOnly = true)
+    public PonudjenaSobaResponse ucitajPonudjenuSobu(Long ponudaId, String email, boolean saFotografijama) {
+        Soba soba = pronadjiPonudjenuSobu(ponudaId, email);
         Dom dom = soba.getDom();
 
         return new PonudjenaSobaResponse(
@@ -210,24 +231,41 @@ public class PonudaRazmeneServiceImpl implements PonudaRazmeneService {
                 soba.getBrojSobe(),
                 soba.getBrojKreveta(),
                 soba.getOpis(),
-                fotografijaSobeService.ucitajFotografijeSobe(soba.getId())
+                saFotografijama ? fotografijaSobeService.ucitajFotografijeSobe(soba.getId()) : List.of()
         );
     }
 
-    private void realizujPotvrdjenuPonudu(PonudaRazmene ponuda) {
+    @Override
+    @Transactional(readOnly = true)
+    public List<FotografijaPrikazResponse> ucitajFotografijePonudjeneSobe(Long ponudaId, String email) {
+        return fotografijaSobeService.ucitajFotografijeSobe(pronadjiPonudjenuSobu(ponudaId, email).getId());
+    }
+
+    private Soba pronadjiPonudjenuSobu(Long ponudaId, String email) {
+        return ponudaRepository.findIdOdredisnuSobuZaUcesnika(
+                ponudaId, email, List.of(StatusPonude.NA_CEKANJU, StatusPonude.POTVRDJENA)
+        ).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ponuda nije dostupna."));
+    }
+
+    private boolean jeOtvorena(PonudaRazmene ponuda) {
+        return ponuda.getStatus() == StatusPonude.NA_CEKANJU || ponuda.getStatus() == StatusPonude.POTVRDJENA;
+    }
+
+    private boolean rasporedSePromenio(PonudaRazmene ponuda) {
         for (UcesceUPonudi ucesce : ponuda.getUcesca()) {
             ZahtevZaZamenu zahtev = ucesce.getZahtev();
             Soba trenutnaSoba = zahtev.getStudent().getTrenutnaSoba();
 
             if (zahtev.getStatus() != StatusZahteva.AKTIVAN
                     || trenutnaSoba == null
-                    || !trenutnaSoba.getId().equals(ucesce.getPolaznaSoba().getId())) {
-                throw new ResponseStatusException(
-                        HttpStatus.CONFLICT,
-                        "Raspored soba ili zahtevi su se promenili.");
+                    || !Objects.equals(trenutnaSoba.getId(), ucesce.getPolaznaSoba().getId())) {
+                return true;
             }
         }
+        return false;
+    }
 
+    private void realizujPotvrdjenuPonudu(PonudaRazmene ponuda) {
         List<Long> studentIds = new ArrayList<>();
 
         for (UcesceUPonudi ucesce : ponuda.getUcesca()) {
@@ -270,12 +308,12 @@ public class PonudaRazmeneServiceImpl implements PonudaRazmeneService {
     private Set<Prelazak> kljucRotacije(PonudaRazmene ponuda){
         return ponuda.getUcesca().stream()
                 .map(ucesce -> new Prelazak(
-                        ucesce.getZahtev().getStudent().getId(),
+                        ucesce.getZahtev().getId(),
                         ucesce.getPolaznaSoba().getId(),
                         ucesce.getOdredisnaSoba().getId()))
                 .collect(Collectors.toSet());
     }
 
-    private record Prelazak(Long studentId, Long polaznaSobaId, Long odredisnaSobaId) {}
+    private record Prelazak(Long zahtevId, Long polaznaSobaId, Long odredisnaSobaId) {}
 
     }

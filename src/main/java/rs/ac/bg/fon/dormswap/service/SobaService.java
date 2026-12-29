@@ -8,4 +8,6 @@ public interface SobaService {
     SobaResponse evidentirajSobu(String email, SobaRequest zahtev);
 
     SobaResponse ucitajMojuSobu(String email);
+
+    SobaResponse izmeniSobu(String email, SobaRequest zahtev);
 }

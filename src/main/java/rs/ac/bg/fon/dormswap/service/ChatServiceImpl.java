@@ -1,6 +1,7 @@
 package rs.ac.bg.fon.dormswap.service;
 
 import jakarta.persistence.EntityNotFoundException;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
@@ -9,12 +10,13 @@ import rs.ac.bg.fon.dormswap.domain.GrupniChat;
 import rs.ac.bg.fon.dormswap.domain.PonudaRazmene;
 import rs.ac.bg.fon.dormswap.domain.Poruka;
 import rs.ac.bg.fon.dormswap.domain.Student;
+import rs.ac.bg.fon.dormswap.dto.ChatDogadjaj;
+import rs.ac.bg.fon.dormswap.mapper.PorukaMapper;
 import rs.ac.bg.fon.dormswap.repository.GrupniChatRepository;
 import rs.ac.bg.fon.dormswap.repository.PonudaRazmeneRepository;
 import rs.ac.bg.fon.dormswap.repository.PorukaRepository;
-import rs.ac.bg.fon.dormswap.repository.StudentRepository;
-import rs.ac.bg.fon.dormswap.service.ChatService;
 
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -23,15 +25,19 @@ import java.util.stream.Collectors;
 public class ChatServiceImpl implements ChatService {
 
     private final PonudaRazmeneRepository ponudaRazmeneRepository;
-    private GrupniChatRepository chatRepository;
-    private PorukaRepository porukaRepository;
-    private StudentRepository studentRepository;
+    private final GrupniChatRepository chatRepository;
+    private final PorukaRepository porukaRepository;
+    private final PorukaMapper porukaMapper;
+    private final ApplicationEventPublisher dogadjaji;
 
-    public ChatServiceImpl(GrupniChatRepository chatRepository, PorukaRepository porukaRepository, StudentRepository studentRepository, PonudaRazmeneRepository ponudaRazmeneRepository) {
+    public ChatServiceImpl(GrupniChatRepository chatRepository, PorukaRepository porukaRepository,
+                           PonudaRazmeneRepository ponudaRazmeneRepository, PorukaMapper porukaMapper,
+                           ApplicationEventPublisher dogadjaji) {
         this.chatRepository = chatRepository;
         this.porukaRepository = porukaRepository;
-        this.studentRepository = studentRepository;
         this.ponudaRazmeneRepository = ponudaRazmeneRepository;
+        this.porukaMapper = porukaMapper;
+        this.dogadjaji = dogadjaji;
     }
 
 
@@ -43,18 +49,29 @@ public class ChatServiceImpl implements ChatService {
     }
 
     @Override
+    @Transactional
     public Poruka posaljiPoruku(Long chatId, Long studentId, String tekst) {
-        proveriClanstvo(chatId, studentId);
+        GrupniChat chat = chatRepository.findZaSlanje(chatId)
+                .orElseThrow(ClanstvoPotrebnoException::new);
+        Set<Student> clanovi = chat.getClanovi();
+        Student posiljalac = clanovi.stream()
+                .filter(student -> studentId.equals(student.getId()))
+                .findFirst()
+                .orElseThrow(ClanstvoPotrebnoException::new);
 
         if(tekst==null || tekst.isBlank() || tekst.length()>2000){
             throw new IllegalArgumentException(
                     "Poruka mora imati između 1 i 2000 znakova.");
         }
 
-        GrupniChat chat = chatRepository.getReferenceById(chatId);
-        Student posiljalac = studentRepository.getReferenceById(studentId);
-
-        return porukaRepository.save(new Poruka(chat, posiljalac, tekst.strip()));
+        Poruka poruka = porukaRepository.save(new Poruka(chat, posiljalac, tekst.strip()));
+        var ucesnici = clanovi.stream()
+                .sorted(Comparator.comparing(Student::getId))
+                .map(student -> new ChatDogadjaj.Clan(student.getId(), student.getIme(), student.getPrezime()))
+                .toList();
+        dogadjaji.publishEvent(new ChatDogadjaj(chatId, chat.getPonuda().getId(), ucesnici,
+                porukaMapper.toResponse(poruka)));
+        return poruka;
     }
 
     @Override

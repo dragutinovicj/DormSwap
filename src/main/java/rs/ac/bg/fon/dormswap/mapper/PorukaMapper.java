@@ -8,11 +8,14 @@ import rs.ac.bg.fon.dormswap.dto.PorukaResponse;
 public class PorukaMapper {
 
     public PorukaResponse toResponse(Poruka poruka){
+        var posiljalac = poruka.getPosiljalac();
         return new PorukaResponse(
                 poruka.getId(),
-                poruka.getPosiljalac().getId(),
+                posiljalac.getId(),
                 poruka.getTekst(),
-                poruka.getVremeSlanja()
+                poruka.getVremeSlanja(),
+                posiljalac.getIme(),
+                posiljalac.getPrezime()
         );
     }
 }

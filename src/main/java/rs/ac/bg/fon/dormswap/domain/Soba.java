@@ -66,4 +66,9 @@ public class Soba {
         this.brojKreveta = brojKreveta;
         this.opis = opis;
     }
+
+    public void ispraviPodatke(int brojKreveta, String opis) {
+        this.brojKreveta = brojKreveta;
+        this.opis = opis;
+    }
 }

@@ -39,10 +39,11 @@ public class MojePonudeController {
     @GetMapping("/{ponudaId}/soba")
     public ResponseEntity<PonudjenaSobaResponse> ucitajPonudjenuSobu(
             @PathVariable("ponudaId") Long ponudaId,
+            @RequestParam(defaultValue = "true") boolean saFotografijama,
             Principal principal
     ) {
         PonudjenaSobaResponse soba = ponudaService.ucitajPonudjenuSobu(
-                ponudaId, principal.getName()
+                ponudaId, principal.getName(), saFotografijama
         );
 
         return ResponseEntity.ok()
@@ -55,13 +56,13 @@ public class MojePonudeController {
             @PathVariable("ponudaId") Long ponudaId,
             Principal principal
     ) {
-        PonudjenaSobaResponse soba = ponudaService.ucitajPonudjenuSobu(
+        List<FotografijaPrikazResponse> fotografije = ponudaService.ucitajFotografijePonudjeneSobe(
                 ponudaId, principal.getName()
         );
 
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
-                .body(soba.fotografije());
+                .body(fotografije);
     }
 
     @PostMapping("/{ponudaId}/odgovor")

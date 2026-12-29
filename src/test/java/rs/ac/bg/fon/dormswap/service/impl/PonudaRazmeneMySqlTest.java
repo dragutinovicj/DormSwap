@@ -103,11 +103,20 @@ public class PonudaRazmeneMySqlTest {
                     .isEqualTo(StatusPonude.NA_CEKANJU);
         });
 
-        ponudaService.odgovorNaPonudu(
+        var prihvacenaPonuda = ponudaService.odgovorNaPonudu(
                 scenario.ponudaId(),
                 ANIN_EMAIL,
                 new OdgovorNaPonuduRequest(true, 1_200L)
         );
+
+        assertThat(prihvacenaPonuda.prelasci())
+                .filteredOn(prelazak -> scenario.anaId().equals(prelazak.studentId()))
+                .singleElement()
+                .satisfies(prelazak -> {
+                    assertThat(prelazak.potvrdjenaDoplata()).isEqualTo(1_200L);
+                    assertThat(prelazak.polaznaSoba().brojSobe()).isEqualTo("102");
+                    assertThat(prelazak.odredisnaSoba().brojSobe()).isEqualTo("101");
+                });
 
         transakcije.executeWithoutResult(status -> {
             assertThat(trenutnaSoba(scenario.janaId()))
@@ -150,7 +159,16 @@ public class PonudaRazmeneMySqlTest {
         )).isInstanceOfSatisfying(ResponseStatusException.class, greska ->
                 assertThat(greska.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND)
         );
+        assertThatThrownBy(() -> ponudaService.ucitajFotografijePonudjeneSobe(
+                scenario.ponudaId(), "petar.test@example.com"
+        )).isInstanceOfSatisfying(ResponseStatusException.class, greska ->
+                assertThat(greska.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND)
+        );
 
+        PonudjenaSobaResponse podaciOSobi =
+                ponudaService.ucitajPonudjenuSobu(scenario.ponudaId(), JANIN_EMAIL, false);
+        assertThat(podaciOSobi.id()).isEqualTo(scenario.aninaSobaId());
+        assertThat(podaciOSobi.fotografije()).isEmpty();
         verifyNoInteractions(cloudinary);
 
         when(cloudinary.privateDownload(eq(cloudPublicId), eq("jpg"), anyMap()))
@@ -161,6 +179,9 @@ public class PonudaRazmeneMySqlTest {
 
         assertThat(ponudjenaSoba.id()).isEqualTo(scenario.aninaSobaId());
         assertThat(ponudjenaSoba.fotografije())
+                .extracting(FotografijaPrikazResponse::url)
+                .containsExactly(privremeniUrl);
+        assertThat(ponudaService.ucitajFotografijePonudjeneSobe(scenario.ponudaId(), JANIN_EMAIL))
                 .extracting(FotografijaPrikazResponse::url)
                 .containsExactly(privremeniUrl);
     }

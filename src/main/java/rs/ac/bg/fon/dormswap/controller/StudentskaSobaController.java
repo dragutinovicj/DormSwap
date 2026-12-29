@@ -66,4 +66,12 @@ public class StudentskaSobaController {
         Long id = fotografijaSobeService.dodajFotografiju(principal.getName(), fajl);
         return new FotografijaResponse(id);
     }
+
+    @PutMapping
+    public SobaResponse izmeniSobu(
+            @Valid @RequestBody SobaRequest zahtev,
+            Principal principal
+    ) {
+        return sobaService.izmeniSobu(principal.getName(), zahtev);
+    }
 }

@@ -49,5 +49,8 @@ public interface ZahtevZaZamenuRepository extends JpaRepository<ZahtevZaZamenu, 
        order by z.id
        """)
     List<ZahtevZaZamenu> zakljucajZahtevePonude(@Param("ponudaId") Long ponudaId);
+
+    boolean existsByStudent_IdAndStatus(Long studentId, StatusZahteva status);
+
 }
 

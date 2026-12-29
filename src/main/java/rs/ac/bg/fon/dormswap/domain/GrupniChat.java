@@ -40,6 +40,14 @@ public class GrupniChat {
         return id;
     }
 
+    public PonudaRazmene getPonuda() {
+        return ponuda;
+    }
+
+    public Set<Student> getClanovi() {
+        return Set.copyOf(clanovi);
+    }
+
     public GrupniChat(String naziv, PonudaRazmene ponuda, Set<Student> clanovi) {
         if (clanovi.size() < 2) {
             throw new IllegalArgumentException(

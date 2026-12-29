@@ -68,6 +68,12 @@ public class PonudaRazmene {
         status = StatusPonude.ODBIJENA;
     }
 
+    public void otkazi() {
+        if (status == StatusPonude.NA_CEKANJU || status == StatusPonude.POTVRDJENA) {
+            status = StatusPonude.OTKAZANA;
+        }
+    }
+
     public void realizuj() {
         if (status != StatusPonude.POTVRDJENA) {
             throw new IllegalStateException("Samo potvrđena ponuda može da se realizuje.");
